@@ -1,0 +1,1 @@
+{"description":"TallyPrime -> WhatsApp/Gmail receivables digest + approval-gated debtor reminders for MIDC businesses","engines":{"node":">=18"},"name":"midc-ledgerpulse","private":true,"scripts":{"connector:mock":"node connector/connector.js --mock --once","start":"node apps/api/server.js","test":"node --test tests/*.test.js"},"version":"0.1.0"}

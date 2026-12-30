@@ -1,0 +1,7 @@
+{
+  "tallyUrl": "http://localhost:9000",
+  "cloudUrl": "https://YOUR-LEDGERPULSE-DOMAIN",
+  "apiKey": "same-as-CONNECTOR_API_KEY",
+  "hmacSecret": "same-as-CONNECTOR_HMAC_SECRET",
+  "intervalMs": 900000
+}

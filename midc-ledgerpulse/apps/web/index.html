@@ -1,0 +1,99 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIDC LedgerPulse — Owner Console</title><style>
+:root{--green:#147a4d;--dark:#123c2b;--red:#b3261e;--amber:#fff3cd;--ink:#16202a;--mut:#5b6b78}
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#f4f6f5;color:var(--ink)}
+header{background:var(--dark);color:#fff;padding:16px 22px;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+header h1{margin:0;font-size:22px}.sub{opacity:.85;font-size:13px}.badge{background:#ffffff22;padding:4px 10px;border-radius:99px;font-size:12px}
+main{max-width:1120px;margin:auto;padding:18px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 4px #0001}.card .k{color:var(--mut);font-size:13px}.card b{font-size:25px;display:block;margin-top:4px}
+.card.over b{color:var(--red)}h2{margin:26px 0 10px;font-size:18px}.panel{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 4px #0001}
+table{width:100%;border-collapse:collapse}td,th{padding:9px 8px;border-bottom:1px solid #edf0ee;text-align:left;font-size:14px;vertical-align:top}
+button{background:var(--green);color:#fff;border:0;padding:8px 14px;border-radius:8px;cursor:pointer;font-size:14px}button.alt{background:var(--red)}
+button.ghost{background:#e8efeb;color:var(--ink)}button:disabled{opacity:.5}input,select,textarea{padding:8px;border:1px solid #ccd5cf;border-radius:8px;font-size:14px}
+.warn{background:var(--amber);padding:11px 14px;border-radius:10px;margin:12px 0}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.pill{padding:2px 9px;border-radius:99px;font-size:12px;background:#e8efeb}.pill.PENDING_APPROVAL{background:#ffe9a8}.pill.SENT{background:#cdeeda}.pill.FAILED,.pill.REJECTED{background:#f6d2cf}
+.bar{display:flex;height:22px;border-radius:8px;overflow:hidden;margin:8px 0}.bar div{min-width:2px}.legend{font-size:12px;color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}label{font-size:13px;color:var(--mut);display:block}label input,label select{width:100%;margin-top:4px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;display:none;max-width:92vw}
+.msg{max-width:420px}.small{font-size:12px;color:var(--mut)}@media(max-width:640px){td,th{font-size:13px;padding:7px 5px}.msg{max-width:180px}}
+</style></head><body>
+<header><div><h1>MIDC LedgerPulse</h1><div class="sub" id="company">loading…</div></div><div id="mode" class="badge"></div></header>
+<main>
+<div id="stale"></div>
+<section class="cards" id="kpis"></section>
+<h2>Receivables aging</h2><div class="panel"><div class="bar" id="agingBar"></div><div class="legend" id="agingLegend"></div></div>
+
+<h2>Parties</h2>
+<div class="row"><button onclick="loadParties('debtor')">Debtors</button><button class="ghost" onclick="loadParties('creditor')">Creditors</button>
+<input id="q" placeholder="Search party…" oninput="loadParties(currentType)">
+<select id="bucket" onchange="loadParties(currentType)"><option value="">All aging</option><option>current</option><option>0-30</option><option>31-60</option><option>61-90</option><option>90+</option></select></div>
+<div class="panel" style="padding:4px 16px"><table><thead><tr><th>Party</th><th>Balance</th><th>Contact</th><th>GSTIN</th><th></th></tr></thead><tbody id="parties"></tbody></table></div>
+
+<h2>Reminder queue <span class="small">(nothing sends without your approval)</span></h2>
+<div class="row"><button onclick="generate()">Generate reminders</button>
+<button onclick="approveAll()">Approve all pending</button>
+<a href="/api/digest.pdf"><button class="ghost">Download digest PDF</button></a>
+<button class="ghost" onclick="digest()">Run morning digest now</button>
+<button class="ghost" onclick="testSend()">Send test to me</button></div>
+<div class="panel" style="padding:4px 16px"><table><thead><tr><th>Party</th><th>Channel</th><th>Overdue</th><th>Status</th><th>Message (editable)</th><th></th></tr></thead><tbody id="reminders"></tbody></table></div>
+
+<h2>Settings</h2><div class="panel"><div class="grid">
+<label>Digest time (IST)<input id="s_digestTime" type="time"></label>
+<label>Reminder cadence (days)<input id="s_cadenceDays" type="number" min="1"></label>
+<label>Ignore balance below (₹)<input id="s_minBalance" type="number" min="0"></label>
+<label>Owner WhatsApp<input id="s_ownerPhone" placeholder="98XXXXXXXX"></label>
+<label>Owner email<input id="s_ownerEmail" type="email"></label>
+<label>Auto-send (off = approval gate)<select id="s_autoSend"><option value="false">Off — I approve each</option><option value="true">On — send automatically</option></select></label>
+</div><div class="row"><button onclick="saveSettings()">Save settings</button><span class="small" id="providerInfo"></span></div></div>
+
+<h2>Connector health & audit</h2><div class="panel"><pre id="health" class="small"></pre>
+<table><thead><tr><th>Time</th><th>Channel</th><th>Recipient</th><th>Status</th></tr></thead><tbody id="audit"></tbody></table></div>
+<p class="small">Manual fallback: POST Tally XML or CSV to <code>/api/upload</code>. Connector polls Tally on the office PC and pushes signed snapshots.</p>
+</main><div id="toast"></div><script>
+let currentType='debtor';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2});
+const token=()=>localStorage.getItem('ownerToken')||'';
+async function j(u,o={}){o.headers={...(o.headers||{}),'x-owner-token':token()};const r=await fetch(u,o);
+ if(r.status===401){const t=prompt('Owner token');if(t){localStorage.setItem('ownerToken',t);return j(u,o)}}
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||r.status);return d}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',3500)}
+async function load(){try{const o=await j('/api/overview'),h=await j('/api/health'),s=await j('/api/settings');
+ company.textContent=`${o.company} · last Tally sync ${new Date(o.lastSync).toLocaleString('en-IN')}`;
+ mode.textContent=h.dryRun?'DRY RUN — sandbox, no real messages':'LIVE sending';
+ stale.innerHTML=o.syncStale?'<div class="warn">⚠ Tally sync is over 24 hours old — check the connector on the office PC.</div>':'';
+ kpis.innerHTML=[['Total Receivables',o.kpisINR.totalReceivables,''],['Overdue Receivables',o.kpisINR.overdueReceivables,'over'],['Total Payables',o.kpisINR.totalPayables,''],['Net Position',o.kpisINR.netPosition,'']]
+  .map(([k,v,c])=>`<div class="card ${c}"><span class="k">${k}</span><b>${esc(v)}</b></div>`).join('');
+ const colors={current:'#8fd0ae','0-30':'#f2d06b','31-60':'#f0a35e','61-90':'#e26d5a','90+':'#b3261e'};
+ const tot=Math.max(1,Object.values(o.agingReceivables).reduce((a,b)=>a+b,0));
+ agingBar.innerHTML=Object.entries(o.agingReceivables).map(([k,v])=>`<div title="${k}: ${inr(v)}" style="background:${colors[k]};width:${v/tot*100}%"></div>`).join('');
+ agingLegend.textContent=Object.entries(o.agingReceivables).map(([k,v])=>`${k} days: ${inr(v)}`).join('  ·  ');
+ for(const k of['digestTime','cadenceDays','minBalance','ownerPhone','ownerEmail'])document.getElementById('s_'+k).value=s[k]??'';
+ s_autoSend.value=String(!!s.autoSend);
+ providerInfo.textContent='WhatsApp: '+h.providers.whatsapp+' · Gmail: '+h.providers.gmail;
+ health.textContent=JSON.stringify({parties:h.parties,syncStale:h.syncStale,heartbeats:h.heartbeats},null,2);
+ const a=await j('/api/audit');
+ audit.innerHTML=a.slice(-10).reverse().map(x=>`<tr><td>${esc(new Date(x.ts).toLocaleString('en-IN'))}</td><td>${esc(x.channel)}</td><td>${esc(x.recipient)}</td><td><span class="pill">${esc(x.deliveryStatus)}</span></td></tr>`).join('')||'<tr><td colspan=4>No sends yet</td></tr>';
+ loadParties('debtor');loadReminders()}catch(e){toast('Error: '+e.message)}}
+async function loadParties(t){currentType=t;const ps=await j(`/api/parties?type=${t}&q=${encodeURIComponent(q.value)}&bucket=${bucket.value}`);
+ parties.innerHTML=ps.map(p=>`<tr><td><b>${esc(p.name)}</b>${p.paused?' <span class="pill">paused</span>':''}</td><td>${inr(p.balance)}</td><td>${esc(p.phone||p.email||'—')}</td><td>${esc(p.gstin||'—')}</td>
+ <td><button class="ghost" onclick="pause('${p.id}',${!p.paused})">${p.paused?'Unpause':'Pause reminders'}</button></td></tr>`).join('')||'<tr><td colspan=5>No parties match</td></tr>'}
+async function pause(id,v){await j(`/api/parties/${id}/pause`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paused:v})});loadParties(currentType)}
+async function loadReminders(){const rs=await j('/api/reminders');
+ reminders.innerHTML=rs.slice().reverse().map(r=>`<tr><td><b>${esc(r.partyName)}</b></td><td>${esc(r.channel)}</td><td>${inr(r.amount)}</td>
+ <td><span class="pill ${esc(r.status)}">${esc(r.status)}</span>${r.error?`<div class="small">${esc(r.error)}</div>`:''}</td>
+ <td class="msg">${r.status==='PENDING_APPROVAL'||r.status==='FAILED'?`<textarea id="m_${r.id}" rows="3" style="width:100%">${esc(r.message)}</textarea>`:esc(r.message)}</td>
+ <td>${r.status==='PENDING_APPROVAL'||r.status==='FAILED'?`<button onclick="act('${r.id}','approve')">Approve &amp; send</button> <button class="alt" onclick="act('${r.id}','reject')">Reject</button>`:''}</td></tr>`).join('')||'<tr><td colspan=6>No reminders queued — click Generate</td></tr>'}
+async function generate(){const r=await j('/api/reminders/generate',{method:'POST'});toast(r.created+' reminder(s) queued for approval');loadReminders()}
+async function approveAll(){if(!confirm('Approve and send ALL pending reminders?'))return;const r=await j('/api/reminders/approve-all',{method:'POST'});toast(`Sent ${r.sent}, failed ${r.failed}`);load()}
+async function act(id,a){const el=document.getElementById('m_'+id);
+ await j(`/api/reminders/${id}/${a}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:el?el.value:undefined})});loadReminders()}
+async function digest(){const r=await j('/api/digest/run',{method:'POST'});toast(r.summary);load()}
+async function testSend(){try{const r=await j('/api/test-send',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});toast('Test: '+r.status)}catch(e){toast(e.message)}}
+async function saveSettings(){const body={digestTime:s_digestTime.value,cadenceDays:+s_cadenceDays.value,minBalance:+s_minBalance.value,
+ ownerPhone:s_ownerPhone.value,ownerEmail:s_ownerEmail.value,autoSend:s_autoSend.value==='true'};
+ if(body.autoSend&&!confirm('Turn ON auto-send? Reminders will go without approval (quiet hours + cooldown still apply).'))return;
+ if(body.autoSend)body.confirmAutoSend=true;
+ try{await j('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});toast('Settings saved')}catch(e){toast(e.message)}}
+load();
+</script></body></html>
